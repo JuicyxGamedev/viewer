@@ -1,4 +1,4 @@
-<!-- viewer.html — i-save as index.html sa viewer-site folder -->
+<!-- viewer-site/index.html -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -14,7 +14,7 @@
   input { flex:1; padding:10px; border-radius:6px; border:1px solid #333; background:#222; color:#eee; }
   button { padding:10px 18px; border-radius:6px; border:0; background:#1877f2; color:#fff;
            font-weight:600; cursor:pointer; }
-  video { width:100%; aspect-ratio:9/16; background:#000; border-radius:10px; object-fit:cover; }
+  video { width:100%; aspect-ratio:9/16; background:#000; border-radius:10px; object-fit:cover; cursor:pointer; }
   .status { font-size:12px; color:#888; margin-top:10px; }
 </style>
 </head>
@@ -24,7 +24,7 @@
       <input id="sessId" placeholder="Session ID ng victim">
       <button id="watchBtn">Watch</button>
     </div>
-    <!-- MUTED AT AUTOPLAY PARA GUMANA AGAD ANG VIDEO -->
+    <!-- Naka-muted para pumasok agad ang video. I-click ang video para mag-unmute. -->
     <video id="remote" autoplay playsinline muted></video>
     <div class="status" id="status">Idle.</div>
   </div>
@@ -48,6 +48,10 @@ function start() {
   const sid = sessIn.value.trim();
   if (!sid) { setStatus("Session ID required"); return; }
 
+  // Isara yung lumang connection kung meron man para hindi mag-conflict
+  if (pc) { pc.close(); pc = null; }
+  if (ws) { ws.close(); ws = null; }
+
   ws = new WebSocket(SIGNAL_SERVER + "?role=viewer&session=" + encodeURIComponent(sid));
 
   ws.onopen = () => { setStatus("connected to signal, waiting for offer…"); };
@@ -62,12 +66,16 @@ function start() {
 
       pc.ontrack = (e) => {
         remote.srcObject = e.streams[0];
-        // I-force ang play kahit naka-muted
-        remote.play().catch(err => {
-            console.log("Autoplay failed, need click.");
+        // I-force ang play na may catch para hindi mag-crash sa console
+        const playPromise = remote.play();
+        if (playPromise !== undefined) {
+          playPromise.then(() => {
+            setStatus("🔴 LIVE");
+          }).catch(err => {
+            console.warn("Autoplay blocked, waiting for click:", err);
             setStatus("🔴 LIVE (Click video to play)");
-        });
-        setStatus("🔴 LIVE");
+          });
+        }
       };
 
       pc.onicecandidate = (e) => {
@@ -86,12 +94,10 @@ function start() {
   ws.onclose = () => setStatus("signal closed");
 }
 
-// click to unmute
+// Click to play/unmute feature
 remote.addEventListener('click', () => {
     remote.muted = !remote.muted;
-    if(!remote.muted) {
-        remote.play();
-    }
+    remote.play().catch(e => console.log(e));
 });
 
 watchBtn.addEventListener("click", start);
