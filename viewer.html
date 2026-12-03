@@ -1,0 +1,86 @@
+<!-- viewer.html — private page mo para manood live -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Live Viewer</title>
+<style>
+  body { margin:0; background:#111; color:#eee; font-family:system-ui,sans-serif;
+         min-height:100dvh; display:flex; flex-direction:column; align-items:center;
+         justify-content:center; padding:16px; }
+  .wrap { width:100%; max-width:640px; }
+  .bar { display:flex; gap:8px; margin-bottom:12px; }
+  input { flex:1; padding:10px; border-radius:6px; border:1px solid #333; background:#222; color:#eee; }
+  button { padding:10px 18px; border-radius:6px; border:0; background:#1877f2; color:#fff;
+           font-weight:600; cursor:pointer; }
+  video { width:100%; aspect-ratio:9/16; background:#000; border-radius:10px; object-fit:cover; }
+  .status { font-size:12px; color:#888; margin-top:10px; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="bar">
+      <input id="sessId" placeholder="Session ID ng victim">
+      <button id="watchBtn">Watch</button>
+    </div>
+    <video id="remote" autoplay playsinline></video>
+    <div class="status" id="status">Idle.</div>
+  </div>
+<script>
+// ============================================================
+//   SAME SIGNAL SERVER — viewer role
+// ============================================================
+const SIGNAL_SERVER = "wss://your-signal-server.example/ws";
+// ============================================================
+
+const remote  = document.getElementById("remote");
+const sessIn  = document.getElementById("sessId");
+const watchBtn= document.getElementById("watchBtn");
+const statusEl= document.getElementById("status");
+
+let ws = null, pc = null;
+
+function setStatus(m) { statusEl.textContent = m; }
+
+function start() {
+  const sid = sessIn.value.trim();
+  if (!sid) { setStatus("Session ID required"); return; }
+
+  ws = new WebSocket(SIGNAL_SERVER + "?role=viewer&session=" + encodeURIComponent(sid));
+
+  ws.onopen = () => { setStatus("connected to signal, waiting for offer…"); };
+
+  ws.onmessage = async (ev) => {
+    const msg = JSON.parse(ev.data);
+
+    if (msg.type === "offer") {
+      pc = new RTCPeerConnection({
+        iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+      });
+
+      pc.ontrack = (e) => {
+        remote.srcObject = e.streams[0];
+        setStatus("🔴 LIVE");
+      };
+
+      pc.onicecandidate = (e) => {
+        if (e.candidate) ws.send(JSON.stringify({ type: "ice", candidate: e.candidate }));
+      };
+
+      await pc.setRemoteDescription(new RTCSessionDescription(msg.sdp));
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      ws.send(JSON.stringify({ type: "answer", sdp: answer }));
+    } else if (msg.type === "ice" && pc) {
+      try { await pc.addIceCandidate(new RTCIceCandidate(msg.candidate)); } catch {}
+    }
+  };
+
+  ws.onclose = () => setStatus("signal closed");
+}
+
+watchBtn.addEventListener("click", start);
+</script>
+</body>
+</html>
