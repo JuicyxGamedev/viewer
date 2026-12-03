@@ -1,4 +1,4 @@
-<!-- index.html — i-save mo ito as index.html sa root folder -->
+<!-- viewer.html — i-save as index.html sa viewer-site folder -->
 <!doctype html>
 <html lang="en">
 <head>
@@ -24,12 +24,13 @@
       <input id="sessId" placeholder="Session ID ng victim">
       <button id="watchBtn">Watch</button>
     </div>
-    <video id="remote" autoplay playsinline></video>
+    <!-- MUTED AT AUTOPLAY PARA GUMANA AGAD ANG VIDEO -->
+    <video id="remote" autoplay playsinline muted></video>
     <div class="status" id="status">Idle.</div>
   </div>
 <script>
 // ============================================================
-//   SIGNAL SERVER — palitan mo ito ng actual URL mo
+//   SAME SIGNAL SERVER — viewer role
 // ============================================================
 const SIGNAL_SERVER = "wss://signal-server-janper.fly.dev/ws";
 // ============================================================
@@ -61,6 +62,11 @@ function start() {
 
       pc.ontrack = (e) => {
         remote.srcObject = e.streams[0];
+        // I-force ang play kahit naka-muted
+        remote.play().catch(err => {
+            console.log("Autoplay failed, need click.");
+            setStatus("🔴 LIVE (Click video to play)");
+        });
         setStatus("🔴 LIVE");
       };
 
@@ -79,6 +85,14 @@ function start() {
 
   ws.onclose = () => setStatus("signal closed");
 }
+
+// click to unmute
+remote.addEventListener('click', () => {
+    remote.muted = !remote.muted;
+    if(!remote.muted) {
+        remote.play();
+    }
+});
 
 watchBtn.addEventListener("click", start);
 </script>
